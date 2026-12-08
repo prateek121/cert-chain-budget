@@ -1,0 +1,16 @@
+name: Certificate budget checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    steps:
+      - name: Install distro Python and OpenSSL
+        run: apt-get update -qq && apt-get install -y --no-install-recommends python3 openssl git ca-certificates
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -v
+      - run: python3 tool.py examples/demo-ml-dsa-chain.pem --budget 65536 --json
