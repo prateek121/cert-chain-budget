@@ -14,6 +14,25 @@ The checked-in synthetic example contains a 691-byte service certificate and a 6
 
 This example reports an 81-byte overage and exits 1. Integrate the command into CI using its exit code. A bundle at or below budget returns 0, a valid bundle over budget returns 1, and malformed input or an unavailable parser returns 2. Use `--openssl /path/to/openssl` to select a specific binary.
 
+## Check a renewal candidate
+
+Suppose the team responsible for `payroll-proxy` has an 8,192-byte DER budget and wants to compare the current RSA bundle with an ML-DSA-65 candidate. Run this example with OpenSSL 3.5+ from the checkout.
+
+```sh
+python3 tool.py examples/demo-ml-dsa-chain.pem --baseline examples/demo-chain.pem --budget 8192 --name payroll-proxy --json
+```
+
+| Measurement | DER bytes |
+| --- | ---: |
+| Current bundle | 1,381 |
+| Candidate bundle | 11,013 |
+| Increase | 9,632 |
+| Over budget | 2,821 |
+
+The command exits 1 because the candidate exceeds the budget. Only the candidate determines this outcome. If either bundle cannot be parsed, the command exits 2 without writing a partial report.
+
+To see whether the team also needs to schedule a review, [join the result to a renewal inventory](https://github.com/prateek121/cert-expiry-calendar#review-renewal-timing-and-chain-size). The optional `--name` field must match an inventory label exactly. It identifies the asset you intend to review and is never inferred from a certificate. Use a trusted local report and keep internal labels private.
+
 ## Measurement scope
 
 Supply a PEM bundle with one or more CERTIFICATE blocks in the order you intend to measure. Every supplied certificate counts, including repeated certificates and any root certificate you include. PEM labels, base64 wrapping and whitespace between blocks do not count. Embedded prose, keys and unrelated PEM objects are rejected.

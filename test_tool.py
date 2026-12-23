@@ -13,9 +13,35 @@ BUNDLE = ROOT / "examples" / "demo-chain.pem"
 
 
 class CertificateBudgetTests(unittest.TestCase):
-    def run_cli(self, budget):
-        return subprocess.run([sys.executable, str(ROOT / "tool.py"), str(BUNDLE),
-                               "--budget", str(budget), "--json"], capture_output=True)
+    def run_cli(self, budget, *options, bundle=BUNDLE):
+        return subprocess.run([sys.executable, str(ROOT / "tool.py"), str(bundle),
+                               "--budget", str(budget), "--json", *options], capture_output=True)
+
+    def test_renewal_candidate(self):
+        candidate = BUNDLE.with_name("demo-ml-dsa-chain.pem")
+        run = self.run_cli(8192, "--name", "payroll-proxy", "--baseline", str(BUNDLE),
+                           bundle=candidate)
+        self.assertEqual(run.returncode, 1, run.stderr)
+        report = json.loads(run.stdout)
+        self.assertEqual(report["name"], "payroll-proxy")
+        self.assertEqual(report["total_der_bytes"], 11013)
+        self.assertEqual(report["baseline_der_bytes"], 1381)
+        self.assertEqual(report["change_bytes"], 9632)
+        self.assertEqual(report["remaining_bytes"], -2821)
+        self.assertFalse(report["within_budget"])
+
+    def test_budget_applies_to_candidate_only(self):
+        run = self.run_cli(1381, "--baseline", str(BUNDLE.with_name("demo-ml-dsa-chain.pem")))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout)["change_bytes"], -9632)
+        self.assertNotIn("name", json.loads(run.stdout))
+
+    def test_bad_comparison_does_not_emit_a_partial_report(self):
+        for options in (("--baseline", str(ROOT / "missing.pem")), ("--name", " "), ("--name", " asset")):
+            with self.subTest(options=options):
+                run = self.run_cli(8192, *options)
+                self.assertEqual(run.returncode, 2)
+                self.assertFalse(run.stdout)
 
     def test_exact_budget_and_overage(self):
         certs = list(pem_certificates(BUNDLE.read_bytes()))

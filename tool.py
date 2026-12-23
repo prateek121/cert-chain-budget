@@ -56,9 +56,19 @@ def main():
     parser.add_argument("--budget", type=int, required=True, metavar="BYTES")
     parser.add_argument("--openssl", default="openssl", metavar="PATH")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--name", help="inventory label to include in the JSON report")
+    parser.add_argument("--baseline", type=Path, help="compare with the DER size of a current PEM bundle")
     args = parser.parse_args()
+    if args.name is not None and (not args.json or not args.name.strip() or args.name.strip() != args.name):
+        parser.error("--name requires --json and a nonempty label without surrounding whitespace")
     try:
         report = measure(args.bundle.read_bytes(), args.budget, args.openssl)
+        if args.name:
+            report["name"] = args.name
+        if args.baseline:
+            previous = measure(args.baseline.read_bytes(), args.budget, args.openssl)
+            report["baseline_der_bytes"] = previous["total_der_bytes"]
+            report["change_bytes"] = report["total_der_bytes"] - previous["total_der_bytes"]
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"Cannot measure bundle: {exc}", file=sys.stderr)
         return 2
@@ -68,6 +78,8 @@ def main():
         for row in report["certificates"]:
             print(f"Certificate {row['index']}: {row['der_bytes']} DER bytes")
         print(f"Total: {report['total_der_bytes']} DER bytes")
+        if args.baseline:
+            print(f"Change from baseline: {report['change_bytes']:+d} DER bytes")
         remaining = report["remaining_bytes"]
         if remaining < 0:
             print(f"Over budget by {-remaining} bytes")
